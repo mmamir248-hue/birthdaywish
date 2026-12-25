@@ -1,0 +1,420 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The Enchanted Kingdom</title>
+<meta name="claude:search" content="A first-person 3D fantasy garden game with a portal opening, a fairy guide and sleeping flowers to awaken. Pink, white and gold, with joystick and swipe controls.">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;1,500&family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#4a2140;--rose:#e86fa3;--gold:#d9a93f;--pearl:#fff6fa;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+html,body{margin:0;height:100%;overflow:hidden;background:#2a1233;font-family:Quicksand,sans-serif;color:var(--ink)}
+canvas{position:fixed;inset:0;touch-action:none}
+#veil{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:20px;padding:32px 24px 14vh;text-align:center;color:var(--pearl);background:#2a1233;transition:background 2s;text-shadow:0 2px 12px #2a1233}
+#line{font:italic 500 30px/1.3 'Cormorant Garamond',serif;max-width:18em}
+button{font:700 16px Quicksand,sans-serif;border:2px solid var(--gold);background:var(--pearl);color:var(--ink);border-radius:40px;padding:13px 26px;cursor:pointer}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .8s}
+.hud{display:none}.play .hud{display:block}
+#count,#sound{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));padding:9px 16px}
+#count{left:12px;background:#fff6faee;border-radius:30px;font-weight:700}#sound{right:12px}
+#say{position:fixed;left:16px;right:16px;top:calc(68px + env(safe-area-inset-top,0px));max-width:440px;margin:auto;background:#fff6faee;border:1px solid var(--gold);border-radius:18px;padding:12px 16px;line-height:1.45}
+#stick{position:fixed;left:24px;bottom:calc(28px + env(safe-area-inset-bottom,0px));width:116px;height:116px;border-radius:50%;border:2px solid #fff;background:#ffffff40;touch-action:none}
+#knob{position:absolute;left:33px;top:33px;width:50px;height:50px;border-radius:50%;background:var(--pearl);border:2px solid var(--gold);box-sizing:border-box}
+#say{max-height:30vh;overflow:auto;box-sizing:border-box}
+#pages button,#room button{max-width:100%}#pages input{max-width:100%;box-sizing:border-box}
+@media (max-width:360px){#go{max-width:150px;padding:8px 12px;line-height:1.2}button{font-size:14px;padding:10px 16px}#say{font-size:14px}#line{font-size:25px}#hail{font-size:24px!important}}
+@media (max-height:500px){#veil{padding:16px 24px;gap:10px;justify-content:center}#line{font-size:23px}#say{max-width:380px;max-height:26vh;font-size:13px;padding:8px 12px}#hail{top:44%!important;font-size:22px!important}#stick{left:max(24px,env(safe-area-inset-left))!important;bottom:14px!important}#go{bottom:12px!important}#book{bottom:66px!important}#secretbtn{bottom:66px!important;right:176px!important}#book,#secretbtn,#go{padding:9px 16px;font-size:14px}#board{height:calc(100vh - 150px)!important;min-height:220px!important}#room #board button{width:34px;height:34px;font-size:18px}}
+</style></head><body>
+<div id="veil"><div id="line">In a quiet corner of the night, something begins to glow…</div><button id="next">Begin</button></div>
+<div id="flash"></div>
+<div class="hud" id="count">Blooms 0 / 4</div><button class="hud" id="sound">Sound on</button>
+<button class="hud" id="book" style="position:fixed;right:16px;bottom:calc(112px + env(safe-area-inset-bottom,0px))">Memory Book</button><div id="pages" style="display:none;position:fixed;inset:0;z-index:5;overflow:auto;background:#fff6fa;padding:calc(20px + env(safe-area-inset-top,0px)) 22px 40px;line-height:1.6"></div><button id="go" style="display:none;position:fixed;right:16px;bottom:calc(48px + env(safe-area-inset-bottom,0px))">Go to Butterfly Valley</button><div class="hud" id="say"></div><div id="hail" style="display:none;position:fixed;left:20px;right:20px;top:38%;text-align:center;pointer-events:none;font:600 30px/1.3 'Cormorant Garamond',serif;color:#fff;text-shadow:0 2px 10px #4a2140,0 0 4px #4a2140"></div><div class="hud" id="stick"><div id="knob"></div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const $=id=>document.getElementById(id),R=(a,b)=>a+Math.random()*(b-a),V=(x,y,z)=>new THREE.Vector3(x,y,z);
+let gl;
+try{gl=new THREE.WebGLRenderer({antialias:true})}catch(e){$('line').textContent='This device cannot show 3D. Please try another browser or phone.';$('next').remove()}
+let ratio=Math.min(devicePixelRatio,2);gl.setPixelRatio(ratio);gl.setSize(innerWidth,innerHeight);document.body.prepend(gl.domElement);
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(68,innerWidth/innerHeight,.1,300);
+scene.fog=new THREE.Fog(0xf8cfe0,30,110);cam.rotation.order='YXZ';
+scene.add(new THREE.HemisphereLight(0xfff0f8,0x6f9a6a,2));
+const sun=new THREE.DirectionalLight(0xffdd9a,1.8);sun.position.set(20,30,10);scene.add(sun);
+const sky=new THREE.SphereGeometry(150,24,16),cols=[],p=sky.attributes.position,low=new THREE.Color(0xffd9e6),high=new THREE.Color(0x9d86d9);
+for(let i=0;i<p.count;i++){const c=low.clone().lerp(high,Math.max(0,p.getY(i)/100));cols.push(c.r,c.g,c.b)}
+sky.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));
+scene.add(new THREE.Mesh(sky,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.BackSide,fog:false})));
+const mat=(color,o={})=>new THREE.MeshStandardMaterial({color,roughness:.7,...o});
+function mesh(g,m,x=0,y=0,z=0,parent=scene){const o=new THREE.Mesh(g,m);o.position.set(x,y,z);parent.add(o);return o}
+const flat=(g,m,x,y,z)=>{const o=mesh(g,m,x,y,z);o.rotation.x=-Math.PI/2;return o};
+flat(new THREE.CircleGeometry(60,48),mat(0x8fbf7a),0,0,0);
+const stone=mat(0xf7e9df),gold=mat(0xe0b04a,{metalness:.6,roughness:.3});
+flat(new THREE.RingGeometry(5,8,48),stone,0,.02,0);
+flat(new THREE.PlaneGeometry(3.4,24),stone,0,.015,19);
+const solid=[[0,0,4.4]];
+// instanced scatter
+function scatter(geo,material,list){const m=new THREE.InstancedMesh(geo,material,list.length),d=new THREE.Object3D(),c=new THREE.Color();
+list.forEach((a,i)=>{d.position.set(a[0],a[1],a[2]);d.scale.setScalar(a[3]);d.rotation.set(R(-.2,.2),R(0,6),0);d.updateMatrix();m.setMatrixAt(i,d.matrix);if(a[4])m.setColorAt(i,c.set(a[4]))});scene.add(m);return m}
+const stems=[],heads=[],hearts=[];
+while(heads.length<1400){const a=R(0,7),r=R(8.5,31),x=Math.cos(a)*r,z=Math.sin(a)*r;if(Math.abs(x)<2.2&&z>0)continue;
+const s=R(.7,1.3),h=.45*s;stems.push([x,h/2,z,s]);heads.push([x,h,z,s,[0xff8fbd,0xffffff,0xffc4da,0xf4699f][heads.length%4]]);hearts.push([x,h+.05*s,z,s])}
+scatter(new THREE.CylinderGeometry(.015,.02,.45,4),mat(0x4f8a4c),stems);
+const petal=new THREE.TorusGeometry(.09,.06,5,6);petal.rotateX(Math.PI/2);
+scatter(petal,mat(0xffffff),heads);scatter(new THREE.SphereGeometry(.05,6,4),gold,hearts);
+const trunks=[],crowns=[];
+for(let i=0;i<34;i++){const a=i/34*Math.PI*2+R(-.06,.06),r=R(24,34),x=Math.cos(a)*r,z=Math.sin(a)*r;if(Math.abs(x)<4&&z>0)continue;
+trunks.push([x,1.5,z,1]);solid.push([x,z,.6]);for(let j=0;j<9;j++)crowns.push([x+R(-1.6,1.6),R(3,5),z+R(-1.6,1.6),R(.7,1.3),[0xffb3d1,0xffd6e6,0xf58cb8][j%3]])}
+scatter(new THREE.CylinderGeometry(.18,.35,3,7),mat(0x8a5a55),trunks);scatter(new THREE.IcosahedronGeometry(1.1,1),mat(0xffffff,{flatShading:true}),crowns);
+// fountain
+mesh(new THREE.CylinderGeometry(3.6,3.9,.7,40,1,true),mat(0xfff3ea,{side:2}),0,.35,0);
+mesh(new THREE.TorusGeometry(3.6,.18,8,48),gold,0,.7,0).rotation.x=Math.PI/2;
+const waterG=new THREE.CircleGeometry(3.5,48,0,7),water=flat(waterG,mat(0x8fd8ee,{metalness:.5,roughness:.15,transparent:true,opacity:.85}),0,.55,0);
+mesh(new THREE.CylinderGeometry(.25,.5,2.4,12),stone,0,1.2,0);mesh(new THREE.CylinderGeometry(1.2,.3,.35,24),gold,0,2.4,0);
+const crystal=mesh(new THREE.OctahedronGeometry(.5),mat(0xff9cc8,{emissive:0xd9488a}),0,3.5,0);
+for(const z of[10,17,24]){const arch=mesh(new THREE.TorusGeometry(2.4,.14,8,32,Math.PI),gold,0,1.6,z);solid.push([-2.4,z,.3],[2.4,z,.3]);
+for(const s of[-1,1])mesh(new THREE.CylinderGeometry(.14,.14,1.6,8),gold,s*2.4,-.8,0,arch);
+for(let i=0;i<=14;i++){const a=i/14*Math.PI;mesh(new THREE.IcosahedronGeometry(R(.18,.3),0),mat(i%3?0xf4699f:0xffffff),Math.cos(a)*2.4,Math.sin(a)*2.4,0,arch)}}
+const portal=new THREE.Group();portal.position.set(0,2.4,31);scene.add(portal);
+mesh(new THREE.TorusGeometry(2.6,.22,12,64),gold,0,0,0,portal);
+const swirl=mesh(new THREE.RingGeometry(.2,2.45,48,8),new THREE.MeshBasicMaterial({color:0xffa6d2,wireframe:true,transparent:true,opacity:.6,side:2}),0,0,0,portal);
+function points(n,color,size,f){const g=new THREE.BufferGeometry(),a=[];for(let i=0;i<n;i++)a.push(...f());g.setAttribute('position',new THREE.Float32BufferAttribute(a,3));const o=new THREE.Points(g,new THREE.PointsMaterial({color,size,transparent:true,opacity:.9}));scene.add(o);return o}
+const dust=points(350,0xfff0b0,.09,()=>[R(-28,28),R(.5,9),R(-28,34)]);
+const blooms=[[-11,-4],[12,-8],[0,-18],[-16,12]].map(([x,z])=>{const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
+mesh(new THREE.CylinderGeometry(.08,.1,1.2,6),mat(0x4f8a4c),0,.6,0,g);const m=mat(0x9a8aa8),petals=[];
+for(let i=0;i<8;i++){const h=new THREE.Group();h.position.y=1.2;h.rotation.y=i*Math.PI/4;g.add(h);const q=mesh(new THREE.SphereGeometry(.4,10,8),m,0,.3,.2,h);q.scale.set(.6,1,.2);petals.push(h)}
+const orb=mesh(new THREE.SphereGeometry(.22,12,8),mat(0xe0b04a,{emissive:0x664400}),0,1.45,0,g);solid.push([x,z,.6]);
+const beam=mesh(new THREE.CylinderGeometry(.06,.3,9,8,1,true),new THREE.MeshBasicMaterial({color:0xfff0a0,transparent:true,opacity:.3,depthWrite:false}),0,5.5,0,g);
+return{g,m,petals,orb,beam,open:0,on:false}});
+const fairy=new THREE.Group();scene.add(fairy);
+const skinF=mat(0xffd9c4,{emissive:0x664433}),hair=mat(0xf2b84b,{emissive:0x553300}),ink=mat(0x3a1830),pink=mat(0xff86b8,{emissive:0x772244});
+const ball=(r,m,x,y,z)=>mesh(new THREE.SphereGeometry(r,14,12),m,x,y,z,fairy);
+mesh(new THREE.ConeGeometry(.085,.15,16),pink,0,-.01,0,fairy);ball(.095,skinF,0,.14,0);ball(.102,hair,0,.165,-.028);ball(.045,hair,0,.27,-.02);
+for(const s of[-1,1]){ball(.022,ink,s*.035,.145,.083);ball(.008,mat(0xffffff,{emissive:0xffffff}),s*.035+.007,.154,.104);ball(.015,pink,s*.062,.112,.072);ball(.02,skinF,s*.085,.035,.02);ball(.022,pink,s*.03,-.11,0)}
+mesh(new THREE.CylinderGeometry(.005,.005,.17,6),gold,.11,.08,.03,fairy).rotation.z=-.5;ball(.028,mat(0xfff0a0,{emissive:0xffcc33}),.155,.16,.03);
+const sparkle=points(30,0xfff0b0,.025,()=>[R(-.25,.25),R(-.35,.1),R(-.15,.05)]);fairy.add(sparkle);fairy.scale.setScalar(1.25);
+const wings=[-1,1].map(s=>{const h=new THREE.Group();fairy.add(h);for(const[y,r,c]of[[.12,.14,0xffb7dc],[-.03,.09,0xbfe8ff]])mesh(new THREE.CircleGeometry(r,20),new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:.75,side:2}),s*(r+.02),y,-.07,h).scale.y=1.25;return h});
+// audio
+let ac,muted=false;
+function note(f,d=0,len=1.4,v=.1){if(!ac||muted)return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+d;o.frequency.value=f;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+len)}
+const chime=()=>[784,988,1175,1568].forEach((f,i)=>note(f,i*.12));
+const tune=[523,659,784,880,784,659,587,698];let beat=0;setInterval(()=>note(tune[beat++%8],0,2.5,.035),900);
+$('sound').onclick=()=>{muted=!muted;$('sound').textContent=muted?'Sound off':'Sound on'};
+// opening
+const say=t=>$('say').textContent=t;
+let idle=0;
+function guide(){const left=targets.filter(b=>!b.on);if(!left.length){if(zone.rest)say(zone.rest);return}
+const far=b=>b.g.position.distanceTo(cam.position),b=zone.ordered?left[0]:left.sort((a,c)=>far(a)-far(c))[0];
+const dx=b.g.position.x-cam.position.x,dz=b.g.position.z-cam.position.z,a=Math.atan2(dx*Math.cos(yaw)-dz*Math.sin(yaw),-dx*Math.sin(yaw)-dz*Math.cos(yaw));
+const way=Math.abs(a)<.5?'straight ahead':Math.abs(a)>2.4?'behind you':a>0?'to your right':'to your left';
+chime();say(far(b)<7?`Need help? A ${inValley?(zone.say||noun):'sleeping flower'} is close, ${way}. Look at it and tap it.`:`Need help? A golden beam is ${way}. Swipe to look around, then push the joystick up to walk to it.`)}
+let targets=blooms,inValley=false;const flies=[];
+function enterValley(){$('go').style.display='none';$('flash').style.opacity=1;setTimeout(()=>{
+for(const o of scene.children)if(!o.isLight&&o!==fairy&&o!==dust&&o.geometry!==sky)o.visible=false;
+const v=new THREE.Group();scene.add(v);solid.length=0;inValley=true;idle=0;flies.length=0;anims.length=0;zone=valleyZone;noun='butterfly';daylight(0xf8cfe0);scene.background=null;party=false;
+const g=mesh(new THREE.CircleGeometry(60,48),mat(0xa9d18e),0,0,0,v);g.rotation.x=-Math.PI/2;
+for(let i=0;i<16;i++){const a=i/16*Math.PI*2,h=mesh(new THREE.SphereGeometry(R(7,11),20,12),mat(i%2?0x8fc98a:0xc9b6e8),Math.cos(a)*40,-2,Math.sin(a)*40,v);h.scale.y=R(.6,1.1)}
+const s=[],c=[];for(let i=0;i<1100;i++){const x=R(-29,29),z=R(-29,29),k=R(.7,1.4);s.push([x,.12,z,k]);c.push([x,.28,z,k,[0xffd1e3,0xffe08a,0xffffff,0xc7a6ff][i%4]])}
+v.add(scatter(new THREE.CylinderGeometry(.015,.02,.3,4),mat(0x4f8a4c),s),scatter(new THREE.IcosahedronGeometry(.11,0),mat(0xffffff),c));
+for(let i=0;i<4;i++){const a=i*2.4,r=7+i*3.5,b=new THREE.Group();v.add(b);const col=[0xff7fb5,0xffcf4d,0xb58cff,0x7fd8ff][i%4],m=new THREE.MeshBasicMaterial({color:col,side:2});
+const wg=[-1,1].map(d=>{const h=new THREE.Group();b.add(h);for(const[y,q]of[[.12,.3],[-.2,.2]]){const w=mesh(new THREE.CircleGeometry(q,14),m,d*q,0,y,h);w.rotation.x=-Math.PI/2}return h});
+mesh(new THREE.SphereGeometry(.07,8,6),gold,0,0,0,b);mesh(new THREE.SphereGeometry(.9,8,6),new THREE.MeshBasicMaterial({visible:false}),0,0,0,b);
+const beam=mesh(new THREE.CylinderGeometry(.05,.25,8,8,1,true),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.3,depthWrite:false}),0,4,0,b);
+flies.push({g:b,x:Math.cos(a)*r,z:Math.sin(a)*r,wg,beam,on:false})}
+targets=flies;cam.position.set(0,1.65,0);yaw=pitch=0;welcome(v,1);tune.splice(0,8,659,784,988,1175,988,784,880,784);
+$('count').textContent='Butterflies 0 / 4';say('Butterfly Valley! Four glowing butterflies are waiting. Walk close and tap each one.');$('flash').style.opacity=0;chime()},850)}
+$('go').onclick=enterValley;
+let noun='butterfly',zone={label:'Butterflies',found(f,n){say(n<4?`It likes you! ${4-n} more to find.`:'Every butterfly is dancing around you now. The valley has never been this happy. – The Developer');if(n==4)offer('Rose Kingdom',enterRoses)}};
+function catchOne(){if(zone.tap){zone.tap();return}if(zone.extra&&zone.extra())return;for(const f of targets){if(f.on||!ray.intersectObject(f.g,true).length)continue;
+if(zone.ordered&&f!==targets.find(q=>!q.on)){say('Follow the glowing beam first, Princess.');return}
+if(Math.hypot(cam.position.x-f.x,cam.position.z-f.z)>8){say('A little closer, Princess.');return}
+f.on=true;idle=0;f.beam.visible=false;chime();const n=targets.filter(q=>q.on).length;$('count').textContent=`${zone.label} ${n} / ${targets.length}`;zone.found(f,n);return}}
+function offer(name,fn){save(PLACES.indexOf(name));const b=$('go');b.textContent='Go to '+name;b.style.display='block';b.onclick=fn}
+function travel(ground,build){$('go').style.display='none';$('flash').style.opacity=1;setTimeout(()=>{
+for(const o of scene.children)if(!o.isLight&&o!==fairy&&o!==dust&&o.geometry!==sky)o.visible=false;
+const v=new THREE.Group();scene.add(v);solid.length=0;idle=0;inValley=true;anims.length=0;daylight(0xf8cfe0);scene.background=null;party=false;mesh(new THREE.CircleGeometry(60,48),mat(ground),0,0,0,v).rotation.x=-Math.PI/2;
+cam.position.set(0,1.65,0);yaw=pitch=0;targets=build(v);welcome(v,['fairy','torch','mirror','star','birthday cake'].indexOf(noun)+2);$('count').textContent=`${zone.label} 0 / ${targets.length}`;$('flash').style.opacity=0;chime()},850)}
+function item(v,x,z,color){const g=new THREE.Group();g.position.set(x,0,z);v.add(g);mesh(new THREE.SphereGeometry(.9,8,6),new THREE.MeshBasicMaterial({visible:false}),0,1.3,0,g);
+const beam=mesh(new THREE.CylinderGeometry(.05,.25,8,8,1,true),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.3,depthWrite:false}),0,5.5,0,g);return{g,x,z,beam,on:false}}
+const anims=[];
+function figure(p,col,hold){const m=(g,c,o)=>new THREE.Mesh(g,mat(c,o)),add=(o,x,y,z)=>{o.position.set(x,y,z);p.add(o);return o};
+add(m(new THREE.ConeGeometry(.36,.95,18),col),0,.5,0);add(m(new THREE.SphereGeometry(.2,16,12),0xffd9c4),0,1.12,0);
+add(m(new THREE.SphereGeometry(.23,14,10),0xf2b84b),0,1.18,-.05);add(m(new THREE.SphereGeometry(.1,10,8),0xf2b84b),0,1.42,-.02);
+for(const s of[-1,1]){add(m(new THREE.SphereGeometry(.035,8,6),0x3a1830),s*.075,1.14,.18);
+const w=add(new THREE.Mesh(new THREE.CircleGeometry(.4,20),new THREE.MeshBasicMaterial({color:0xffc2e2,transparent:true,opacity:.75,side:2})),s*.38,1,-.12);w.scale.y=1.3;w.rotation.y=s*.5}
+add(m(new THREE.CylinderGeometry(.015,.015,.55,6),0xe0b04a),.32,.85,.28);add(m(new THREE.SphereGeometry(.07,10,8),0xfff0a0,{emissive:0xffcc33}),.32,1.15,.28);
+if(hold){for(let i=0;i<6;i++)add(m(new THREE.IcosahedronGeometry(.085,0),i%3?0xd9245f:0xffffff),-.3+R(-.08,.08),.9+R(0,.16),.3+R(-.05,.08));add(m(new THREE.CylinderGeometry(.015,.015,.3,5),0x3f7a48),-.3,.75,.3)}}
+function bigFairy(parent,x,y,z,col){const g=new THREE.Group();g.position.set(x,y,z);g.scale.setScalar(2.4);parent.add(g);figure(g,col,false);return g}
+function throwFlowers(v,x,z){const from=V(x,2.2,z),to=V(cam.position.x,1.5,cam.position.z),fl=[];
+for(let i=0;i<22;i++){const o=mesh(new THREE.IcosahedronGeometry(R(.1,.17),0),mat([0xd9245f,0xff6f9f,0xffffff,0xc81e52][i%4]),from.x,from.y,from.z,v),T=R(1.1,1.8);o.visible=false;
+fl.push({o,d:i*.05,vel:to.clone().sub(from).add(V(R(-1.2,1.2),0,R(-1.2,1.2))).multiplyScalar(1/T).add(V(0,4.5*T,0)),age:0})}
+anims.push(dt=>{let alive=0;for(const f of fl){f.age+=dt;if(f.age<f.d){alive++;continue}f.o.visible=true;const a=f.age-f.d;if(a<9)alive++;
+if(a<9&&f.o.position.y>.06){f.o.position.addScaledVector(f.vel,dt);f.vel.y-=9*dt;f.o.rotation.x+=dt*5;if(f.o.position.y<.06)f.o.position.y=.06}}
+if(!alive){fl.forEach(f=>v.remove(f.o));return true}return false})}
+function enterRoses(){travel(0x7fa872,v=>{noun='fairy';
+const leaf=[],rose=[];for(let i=0;i<260;i++){const a=R(0,7),r=R(4,30),x=Math.cos(a)*r,z=Math.sin(a)*r;leaf.push([x,.4,z,R(.7,1.2)]);for(let j=0;j<4;j++)rose.push([x+R(-.4,.4),R(.6,1),z+R(-.4,.4),R(.7,1.3),[0xd9245f,0xff6f9f,0xffffff,0xff9fbd][i%4]])}
+v.add(scatter(new THREE.IcosahedronGeometry(.55,0),mat(0x3f7a48),leaf),scatter(new THREE.IcosahedronGeometry(.14,1),mat(0xffffff),rose));
+for(let i=0;i<12;i++){const a=i/12*Math.PI*2;mesh(new THREE.TorusGeometry(2,.12,8,24,Math.PI),gold,Math.cos(a)*15,1.5,Math.sin(a)*15,v).rotation.y=-a}
+zone={label:'Fairies',found(f,n){throwFlowers(v,f.x,f.z);chime();say(`The fairy showers you with roses: \u201c${notes[n-1]}\u201d \u2013 The Developer`);let s=0;anims.push(dt=>{s+=dt;f.g.position.y=s<2?Math.abs(Math.sin(s*6))*.35:0;return s>2});if(n==4)offer('Enchanted Forest',enterForest)}};
+say('Rose Kingdom. Four big fairies wait in the gardens under pillars of light. Walk up to each fairy and touch her.');
+return [[-12,-9],[14,-13],[3,-23],[-20,8]].map(([x,z],i)=>{const o=item(v,x,z,0xffe08a);o.g.scale.setScalar(2.2);figure(o.g,[0xff86b8,0xe0457b,0xb58cff,0xff9fc4][i],true);anims.push(()=>{o.g.lookAt(cam.position.x,0,cam.position.z);return false});return o})})}
+function enterForest(){travel(0x2f5a4a,v=>{noun='torch';scene.fog.color.set(0x2b3560);scene.background=new THREE.Color(0x2b3560);scene.children.find(o=>o.geometry===sky).visible=false;
+const tr=[],cr=[];for(let i=0;i<150;i++){const x=R(-30,30),z=R(-30,30);if(Math.abs(x)<9&&z<8&&z>-30)continue;tr.push([x,2.5,z,1]);solid.push([x,z,.4]);for(let j=0;j<4;j++)cr.push([x+R(-1,1),R(4.5,7),z+R(-1,1),R(.9,1.5),[0x2e6b5a,0x3d5c8a,0x5a4a8c][i%3]])}
+v.add(scatter(new THREE.CylinderGeometry(.14,.3,5,6),mat(0x4a3550),tr),scatter(new THREE.IcosahedronGeometry(1.1,0),mat(0xffffff),cr));
+const list=[[4,-6],[-6,-12],[6,-17],[-4,-22]].map(([x,z])=>{const o=item(v,x,z,0xffb347);mesh(new THREE.CylinderGeometry(.07,.09,1.9,8),mat(0x6b4a3a),0,.95,0,o.g);mesh(new THREE.CylinderGeometry(.28,.14,.3,10),gold,0,2,0,o.g);
+o.flame=mesh(new THREE.ConeGeometry(.22,.7,10),new THREE.MeshBasicMaterial({color:0xffa030}),0,2.45,0,o.g);o.glow=mesh(new THREE.SphereGeometry(.55,12,8),new THREE.MeshBasicMaterial({color:0xff9a3c,transparent:true,opacity:.3,depthWrite:false}),0,2.4,0,o.g);o.flame.visible=o.glow.visible=false;
+anims.push(()=>{if(o.flame.visible){o.flame.scale.y=1+Math.sin(t*14+o.x)*.2;o.glow.scale.setScalar(1+Math.sin(t*9+o.z)*.1)}return false});return o});
+let key=null;
+zone={label:'Torches',extra(){if(!key||!ray.intersectObject(key,true).length)return false;if(Math.hypot(cam.position.x-key.position.x,cam.position.z-key.position.z)>9){say('A little closer, Princess.');return true}key.visible=false;key=null;zone.rest='';chime();say('You hold the golden key! It opens the gates of Crystal Lake. \u2013 The Developer');offer('Crystal Lake',enterLake);return true},
+found(f,n){f.flame.visible=f.glow.visible=true;note(300+n*70,0,.5,.1);if(n<4){say(`The torch blazes! ${4-n} more to light.`);return}
+say('The last torch is lit\u2026 watch the sky!');party=true;setTimeout(()=>{party=false;const kg=new THREE.Group();kg.position.set(cam.position.x-Math.sin(yaw)*6,1.7,cam.position.z-Math.cos(yaw)*6);v.add(kg);const gm=mat(0xffd566,{emissive:0xaa7700,metalness:.5});
+mesh(new THREE.TorusGeometry(.22,.06,8,16),gm,0,.4,0,kg);mesh(new THREE.CylinderGeometry(.05,.05,.8,8),gm,0,-.1,0,kg);mesh(new THREE.BoxGeometry(.2,.08,.06),gm,.12,-.35,0,kg);mesh(new THREE.BoxGeometry(.14,.08,.06),gm,.1,-.2,0,kg);
+mesh(new THREE.SphereGeometry(1.1,8,6),new THREE.MeshBasicMaterial({visible:false}),0,0,0,kg);mesh(new THREE.CylinderGeometry(.05,.3,8,8,1,true),new THREE.MeshBasicMaterial({color:0xfff0a0,transparent:true,opacity:.3,depthWrite:false}),0,4,0,kg);
+key=kg;zone.rest='The golden key is shining in front of you. Tap it to take it.';say('A golden key has appeared in front of you! Tap it to take it.');chime();anims.push(dt=>{if(!key)return true;kg.rotation.y+=dt*2;kg.position.y=1.7+Math.sin(t*3)*.15;return false})},6000)}};
+say('Enchanted Forest. Four torches have gone out. Walk to each torch and tap it to light it.');return list})}
+function daylight(color){scene.fog.color.set(color);scene.children.find(o=>o.geometry===sky).visible=true}
+function enterLake(){travel(0xa8d8b0,v=>{noun='mirror';daylight(0xd9e4ff);
+mesh(new THREE.CircleGeometry(25,64),mat(0x78c8e8,{metalness:.6,roughness:.12}),0,.03,0,v).rotation.x=-Math.PI/2;
+const pads=[],lotus=[];for(let i=0;i<70;i++){const a=R(0,7),r=R(4,23),x=Math.cos(a)*r,z=Math.sin(a)*r;pads.push([x,.07,z,R(.7,1.4)]);if(i%2)lotus.push([x,.2,z,R(.8,1.3),i%4>1?0xffffff:0xff9fc4])}
+v.add(scatter(new THREE.CylinderGeometry(.5,.5,.04,10),mat(0x4f9a6a),pads),scatter(new THREE.IcosahedronGeometry(.18,0),mat(0xffffff),lotus));
+mesh(new THREE.SphereGeometry(5,24,16),new THREE.MeshBasicMaterial({color:0xfff3d0,fog:false}),-30,30,-70,v);
+const SRC=[-16,0],CR=[6,6],GOOD=['/','/','\\'],st=['\\','\\','/','/'],MP=[[-6,0],[-6,-10],[6,-10],[-14,-6]];let solved=false;
+const mir=MP.map(([x,z],i)=>{const o=item(v,x,z,0xbfe8ff);mesh(new THREE.CylinderGeometry(.25,.4,.8,10),gold,0,.4,0,o.g);o.pl=mesh(new THREE.PlaneGeometry(2.4,1.8),new THREE.MeshStandardMaterial({color:0xe8f6ff,metalness:1,roughness:.05,side:2,emissive:0x335577}),0,1.4,0,o.g);o.pl.rotation.y=st[i]=='/'?Math.PI/4:-Math.PI/4;o.i=i;if(i>2)o.beam.visible=false;return o});
+mesh(new THREE.SphereGeometry(.4,14,10),mat(0xfff3b0,{emissive:0xffdd66}),SRC[0],1.3,SRC[1],v);
+const cry=mesh(new THREE.OctahedronGeometry(.8),mat(0x8899bb,{flatShading:true}),CR[0],1.5,CR[1],v);cry.scale.y=1.7;
+const bm=[...Array(8)].map(()=>mesh(new THREE.CylinderGeometry(.07,.07,1,8),new THREE.MeshBasicMaterial({color:0xfff7b0,transparent:true,opacity:.85}),0,1.3,0,v));
+function trace(){let x=SRC[0],z=SRC[1],dx=1,dz=0,segs=[],hit=false;
+for(let k=0;k<8;k++){let best=1e9,what=null;for(const m of mir){const rx=m.x-x,rz=m.z-z,al=rx*dx+rz*dz,cr=Math.abs(rx*dz-rz*dx);if(al>.01&&cr<.01&&al<best){best=al;what=m}}
+const rx=CR[0]-x,rz=CR[1]-z,al=rx*dx+rz*dz,cr=Math.abs(rx*dz-rz*dx);if(al>.01&&cr<.01&&al<best){best=al;what='C'}
+segs.push([x,z,dx,dz,best>1e8?30:best]);if(what==null)break;if(what=='C'){hit=true;break}x=what.x;z=what.z;[dx,dz]=st[what.i]=='/'?[-dz,-dx]:[dz,dx]}
+bm.forEach((b,i)=>{const sg=segs[i];b.visible=!!sg;if(!sg)return;const[sx,sz,ax,az,l]=sg;b.scale.y=l;b.position.set(sx+ax*l/2,1.3,sz+az*l/2);b.rotation.set(az?Math.PI/2:0,0,az?0:Math.PI/2)});return hit}
+function refresh(){const hit=trace();let n=0;for(let i=0;i<3;i++){mir[i].on=st[i]==GOOD[i];mir[i].beam.visible=!mir[i].on;n+=mir[i].on}$('count').textContent=`Mirrors set ${n} / 3`;
+if(hit&&!solved){solved=true;cry.material.color.set(0xff9fd0);cry.material.emissive.set(0xaa3366);chime();party=true;setTimeout(()=>party=false,5000);say('The moonbeam found the Moon Crystal! The whole lake is shining for you, Princess. \u2013 The Developer');offer('Cloud Kingdom',enterClouds)}}
+zone={label:'Mirrors set',tap(){for(const m of mir){if(!ray.intersectObject(m.g,true).length)continue;if(Math.hypot(cam.position.x-m.x,cam.position.z-m.z)>10){say('A little closer, Princess.');return}
+st[m.i]=st[m.i]=='/'?'\\':'/';m.pl.rotation.y=st[m.i]=='/'?Math.PI/4:-Math.PI/4;note(520+m.i*90,0,.2,.1);refresh();return}}};
+say('Crystal Lake. Tap the mirrors to turn them and guide the moonbeam to the Moon Crystal.');refresh();return[mir[0],mir[1],mir[2]]})}
+function enterClouds(){travel(0xfff0f8,v=>{noun='star';daylight(0xffe3ee);
+const puffs=[];for(let i=0;i<420;i++){const a=R(0,7),r=R(25,45),n=i<120;puffs.push([Math.cos(a)*(n?R(5,28):r),n?-.5:R(0,4),Math.sin(a)*(n?R(5,28):r),n?R(.5,1):R(1.5,3.5)])}
+v.add(scatter(new THREE.IcosahedronGeometry(1,2),mat(0xffffff,{emissive:0x443344}),puffs));
+[0xff7fa8,0xffc46b,0xfff08a,0x9fe0a8,0x8fc4ff,0xc7a6ff].forEach((c,i)=>mesh(new THREE.TorusGeometry(22-i*.8,.4,8,64,Math.PI),new THREE.MeshBasicMaterial({color:c}),0,0,-32,v));
+const sh=new THREE.Shape();for(let i=0;i<10;i++){const r=i%2?.28:.62,a=Math.PI/2+i*Math.PI/5;i?sh.lineTo(Math.cos(a)*r,Math.sin(a)*r):sh.moveTo(Math.cos(a)*r,Math.sin(a)*r)}sh.closePath();
+const sg=new THREE.ExtrudeGeometry(sh,{depth:.14,bevelEnabled:false});sg.center();
+const SKY=[[-30,32,-60],[30,36,-60],[-55,42,-20],[55,40,-25]],said=['Thank you for finding me, Princess! I will shine for you tonight.','You set me free! Look up, I am shining for you.','Thank you, Princess! The sky is brighter because of you.','Thank you, Princess Anjum, from all of us! We will never stop shining for you.'];
+const list=[[4,-8],[-7,-12],[8,-18],[-3,-23]].map(([x,z],i)=>{const o=item(v,x,z,0xffe08a);o.star=mesh(sg,new THREE.MeshBasicMaterial({color:0xffd566,fog:false}),0,1.5,0,o.g);anims.push(()=>{if(!o.on){o.star.rotation.y=t*2;o.star.position.y=1.5+Math.sin(t*2+i)*.15}return false});return o});
+zone={label:'Stars',found(f,n){const s=f.star,w=V(f.x,1.5,f.z),to=V(...SKY[n-1]);f.g.remove(s);s.position.copy(w);v.add(s);
+const glow=mesh(sg,new THREE.MeshBasicMaterial({color:0xfff0a0,transparent:true,opacity:.35,depthWrite:false,fog:false}),to.x,to.y,to.z,v);glow.visible=false;let k=0;
+anims.push(dt=>{k=Math.min(1,k+dt/2.8);const e=1-Math.pow(1-k,3);s.position.lerpVectors(w,to,e);s.scale.setScalar(1+e*5);if(k<1)s.rotation.y+=dt*3;else{s.rotation.y=0;glow.visible=true;glow.scale.setScalar(8+Math.sin(t*3+n))}return false});
+chime();say(`\u201c${said[n-1]}\u201d`+(n==4?' All four stars are shining now. \u2013 The Developer':''));if(n==4)offer('Birthday Castle',enterCastle)}};
+say('Cloud Kingdom. Four stars have fallen. Tap each star to send it back to the sky.');return list})}
+const notes=['I noticed your smile long before I found the words for it.','Some days are ordinary until you are in them.','If this garden could speak, it would say your name softly.','Nineteen looks beautiful on you, Princess.'];
+const PLACES=['Magical Garden','Butterfly Valley','Rose Kingdom','Enchanted Forest','Crystal Lake','Cloud Kingdom','Birthday Castle'],GO=[null,enterValley,enterRoses,enterForest,enterLake,enterClouds,enterCastle],valleyZone=zone;
+let done=0,party=false,wait=0;const bursts=[];try{done=Math.min(7,+localStorage.getItem('kingdom')||0)}catch(e){}
+function save(n){done=Math.max(done,n);try{localStorage.setItem('kingdom',done)}catch(e){}}
+function openBook(){const r=0,b=$('pages');let h='<button onclick="closeBook()">Close book</button><h2>Memory Book</h2><h3>Magical map</h3>';
+PLACES.forEach((p,i)=>{h+=`<p>${p}: ${i<done?'completed':i==done?'open':'locked'} ${i&&i<=done?`<button onclick="visit(${i})">Visit</button>`:''}</p>`});
+h+='<h3>Your Letter</h3>'+(done>6?'<p>Happy 19th Birthday, Princess Anjum! 14 January 2027</p><button onclick="showLetter()">Read your letter</button>':'<p>Finish Birthday Castle to unlock your letter.</p>');b.innerHTML=h;b.style.display='block'}
+function closeBook(){$('pages').style.display='none'}
+function visit(i){closeBook();GO[i]()}
+$('book').onclick=openBook;
+function enterCastle(){travel(0x3f6b55,v=>{noun='birthday cake';scene.fog.color.set(0x241a4a);scene.background=new THREE.Color(0x241a4a);scene.children.find(o=>o.geometry===sky).visible=false;
+const wall=mat(0xfff0f5),roof=mat(0xe86fa3);mesh(new THREE.BoxGeometry(18,7,3),wall,0,3.5,-24,v);mesh(new THREE.BoxGeometry(3,4.5,.2),gold,0,2.25,-22.4,v);
+for(const x of[-11,-5,5,11]){const h=Math.abs(x)>8?12:10;mesh(new THREE.CylinderGeometry(1.7,1.9,h,20),wall,x,h/2,-23,v);mesh(new THREE.ConeGeometry(2.3,4,20),roof,x,h+2,-23,v);mesh(new THREE.SphereGeometry(.3,10,8),gold,x,h+4.2,-23,v);mesh(new THREE.BoxGeometry(.7,1.2,.1),mat(0xffd566,{emissive:0xcc8800}),x,h-2,-21.2,v)}
+solid.push([0,-23,9],[-11,-23,2],[11,-23,2],[0,-9,1.8]);
+const roses=[];for(let i=0;i<700;i++){const x=R(3,22)*(i%2?1:-1),z=R(-18,18);roses.push([x,R(.2,.6),z,R(.7,1.4),i%3?0xff6f9f:0xffffff])}
+v.add(scatter(new THREE.IcosahedronGeometry(.16,1),mat(0xffffff,{emissive:0x551133}),roses));
+mesh(new THREE.SphereGeometry(4,24,16),new THREE.MeshBasicMaterial({color:0xfff3d0,fog:false}),28,38,-70,v);
+const cake=item(v,0,-9,0xffe08a);[[1.6,.45],[1.15,1.25],[.7,2.05]].forEach(([r,y],i)=>{mesh(new THREE.CylinderGeometry(r,r,.8,32),mat(i%2?0xfff6fa:0xff9fc4),0,y,0,cake.g);mesh(new THREE.TorusGeometry(r,.07,8,40),gold,0,y+.4,0,cake.g).rotation.x=Math.PI/2});
+const flames=[];for(let i=0;i<19;i++){const a=i/19*Math.PI*2,x=Math.cos(a)*.52,z=Math.sin(a)*.52;mesh(new THREE.CylinderGeometry(.025,.025,.3,5),gold,x,2.6,z,cake.g);flames.push(mesh(new THREE.SphereGeometry(.045,6,5),new THREE.MeshBasicMaterial({color:0xffc040}),x,2.8,z,cake.g))}
+zone={label:'Cake',found(){flames.forEach(x=>x.visible=false);save(7);let T=0;
+const ev=[[0,()=>say('Two fairies fly in to cut your cake, Princess\u2026')],[3.5,()=>say('Snip, snip\u2026 the first slice is ready!')],[6,()=>{chime();say('Open wide, Princess! Mmm\u2026 sweet!')}],[7.2,()=>say('And now the second slice!')],[9.7,()=>{chime();say('Delicious! You have eaten both slices.')}],[10.8,()=>{party=true;say('Look up at the sky, Princess!')}],[14.5,()=>{step=6;$('veil').style.display='flex';$('line').textContent='Happy 19th Birthday, Princess Anjum!';$('next').textContent='Continue'}]];
+const F=[bigFairy(v,-18,1.6,-16,0xff86b8),bigFairy(v,18,1.6,-16,0xb58cff)],home=[V(-2.8,1.5,-7),V(2.8,1.5,-7)],start=F.map(f=>f.position.clone()),
+sl=[0,1].map(()=>mesh(new THREE.CylinderGeometry(.55,.55,.4,16,1,false,0,1.1),mat(0xfff0f5),0,0,0,v));sl.forEach(s=>s.visible=false);
+anims.push(dt=>{T+=dt;while(ev.length&&T>=ev[0][0])ev.shift()[1]();const fx=-Math.sin(yaw),fz=-Math.cos(yaw),far=V(cam.position.x+fx*2.6,1.5,cam.position.z+fz*2.6),near=V(cam.position.x+fx*1,1.1,cam.position.z+fz*1);
+F.forEach((f,i)=>{const s=i?7.2:3.5;let p,q=null;if(T<2)p=start[i].clone().lerp(home[i],T/2);else if(T<s)p=home[i].clone();else if(T<s+2.5){const k=(T-s)/2.5;p=home[i].clone().lerp(far,k);q=home[i].clone().lerp(near,k)}else p=home[i].clone().lerp(far,Math.max(0,1-(T-s-2.5)/1.5));
+p.y+=Math.sin(T*4+i)*.15;f.position.copy(p);f.lookAt(cam.position.x,p.y,cam.position.z);sl[i].visible=!!q;if(q)sl[i].position.copy(q)});return T>16})}};
+tune.splice(0,8,784,784,880,784,1047,988,880,1047);say('Birthday Castle. Walk to the cake and tap it to blow out 19 candles.');return[cake]})}
+function fireworks(dt){if(party&&(wait-=dt)<0){wait=.6;const g=new THREE.BufferGeometry(),n=120,pos=new Float32Array(n*3),vel=[],c=V(cam.position.x-Math.sin(yaw)*R(14,24)+Math.cos(yaw)*R(-12,12),R(9,16),cam.position.z-Math.cos(yaw)*R(14,24)-Math.sin(yaw)*R(-12,12));
+for(let i=0;i<n;i++){c.toArray(pos,i*3);vel.push(V(R(-1,1),R(-1,1),R(-1,1)).normalize().multiplyScalar(R(3,6)))}g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+const o=new THREE.Points(g,new THREE.PointsMaterial({color:[0xff6fae,0xffd566,0xffffff,0xb58cff][Math.floor(R(0,4))],size:.22,transparent:true,fog:false}));scene.add(o);bursts.push({o,vel,life:2});note(R(90,140),0,.6,.12)}
+for(let i=bursts.length-1;i>=0;i--){const b=bursts[i],p=b.o.geometry.attributes.position;b.life-=dt;b.vel.forEach((u,j)=>{u.y-=2.5*dt;p.setXYZ(j,p.getX(j)+u.x*dt,p.getY(j)+u.y*dt,p.getZ(j)+u.z*dt)});p.needsUpdate=true;b.o.material.opacity=b.life/2;
+if(b.life<=0){scene.remove(b.o);b.o.geometry.dispose();b.o.material.dispose();bursts.splice(i,1)}}}
+const HAIL=[['The flower children shower you with petals.',0xff8fbd,'person'],['The butterflies dance to greet you.',0xffcf4d,'butterfly'],['The rose maidens offer you their finest roses.',0xd9245f,'person'],['The little forest folk bow before you.',0xffe08a,'mushroom'],['The swans of the lake bow their heads.',0xbfe8ff,'swan'],['The cloud children sprinkle stardust for you.',0xffffff,'person'],['The royal court welcomes you home.',0xffd566,'person']];
+let guests=[],shower=null,cheer=0;
+function welcome(v,i){const[text,col,kind]=HAIL[i],z=cam.position.z-5,c=mat(col),white=mat(0xffffff),skin=mat(0xf2c7a5);guests=[];
+for(let k=0;k<6;k++){const g=new THREE.Group();g.position.set((k%2?1:-1)*(Math.min(1.9,cam.aspect*2.6)+(k>>1)*.25),0,z-(k>>1)*1.4);v.add(g);
+if(kind=='swan'){mesh(new THREE.SphereGeometry(.4,12,8),white,0,.35,0,g).scale.set(.8,.7,1.3);mesh(new THREE.CylinderGeometry(.06,.09,.7,8),white,0,.8,.4,g);mesh(new THREE.SphereGeometry(.13,10,8),white,0,1.18,.45,g);mesh(new THREE.ConeGeometry(.05,.18,6),gold,0,1.15,.62,g).rotation.x=1.57}
+else if(kind=='butterfly'){for(const s of[-1,1]){mesh(new THREE.CircleGeometry(.3,14),mat(col,{side:2,emissive:0x664400}),s*.28,1.7,0,g);mesh(new THREE.CircleGeometry(.18,14),mat(0xff7fb5,{side:2}),s*.2,1.35,0,g)}mesh(new THREE.SphereGeometry(.08,8,6),gold,0,1.55,0,g)}
+else{const m=kind=='mushroom';mesh(new THREE.ConeGeometry(m?.2:.35,m?.6:.9,12),m?white:c,0,m?.3:.45,0,g);mesh(new THREE.SphereGeometry(.2,12,10),skin,0,m?.7:1.05,0,g);
+for(const s of[-1,1])mesh(new THREE.SphereGeometry(.025,6,4),mat(0x4a2140),s*.07,m?.73:1.08,.19,g);
+if(m)mesh(new THREE.SphereGeometry(.36,14,8,0,7,0,1.57),mat(0xd9486a),0,.8,0,g);else{mesh(new THREE.TorusGeometry(.14,.04,6,14),gold,0,1.22,0,g).rotation.x=1.57;mesh(new THREE.IcosahedronGeometry(.14,1),c,0,.75,.32,g)}}
+g.lookAt(0,0,cam.position.z);guests.push(g)}
+shower=points(160,col,.13,()=>[R(-4,4),R(2,7),z+R(-3,3)]);v.add(shower);cheer=7;$('hail').textContent='Welcome, Princess Anjum! '+text;$('hail').style.display='block'}
+function greet(dt){guests.forEach((g,k)=>g.position.y=Math.abs(Math.sin(t*3+k))*.14);if(cheer>0){cheer-=dt;shower.position.y-=dt*.9;if(cheer<=0){shower.visible=false;$('hail').style.display='none'}}}
+const DEV_HASH='';
+const QUIZ=[['When is the Princess\u2019s birthday?',['4 January','14 January','14 February'],1],
+['What are Princess Anjum\u2019s favourite flowers?',['Sunflower and tulip','Red rose and Arabian jasmine','Lily and orchid'],1],
+['What is her favourite colour?',['Pink','Blue','Black'],2],
+['Which fictional character does she love the most?',['Cinderella','Nagin','Snow White'],1],
+['What does her heart secretly wish to become?',['A mermaid','A Nagin','A fairy queen'],1],
+['Whom did she scare in her childhood?',['Her dadi','Her teacher','Her neighbour'],0],
+['How did she scare her dadi?',['By pretending to be a jinn','By hiding in the dark with a torch','By pretending to be a ghost bride'],0],
+['How did she feel about scaring her dadi?',['She felt guilty about it','She had a great time','She never did it again'],1],
+['What can sometimes bring tears to her tender heart?',['Tiny little things','Only big problems','Nothing at all'],0],
+['Which describes Princess Anjum best?',['Perfectly ordinary','Wonderfully unique and a little different','Always serious'],1]];
+let quizDone=false,isDev=false,who='',qi=0,marks=0,stepAt=0,air,filter,lastPlace=-1;
+function panel(h,m){$('pages').className=m?'magic':'';$('pages').innerHTML=h;$('pages').style.display='block'}
+function startQuiz(){qi=marks=0;panel('<h2>Princess Anjum’s Challenge</h2><p>Answer 10 questions to enter the kingdom.</p><p><input id="name" placeholder="Your name"></p><button onclick="begin()">Start the challenge</button><details><summary>Developer sign-in</summary><input id="pass" type="password" placeholder="Passphrase"> <button onclick="devIn()">Sign in</button><p id="devmsg" style="word-break:break-all"></p></details>')}
+function begin(){who=$('name').value.trim();if(who)ask()}
+async function devIn(){const p=$('pass').value,m=$('devmsg');if(p.length<8){m.textContent='Use at least 8 characters.';return}
+const hex=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(p)))].map(x=>x.toString(16).padStart(2,'0')).join('');
+if(!DEV_HASH)m.textContent='Setup code for DEV_HASH: '+hex;else if(hex===DEV_HASH){isDev=true;m.textContent='Signed in. Enter your name and start.'}else m.textContent='That passphrase is not correct.'}
+function ask(){const[q,o]=QUIZ[qi];panel(`<h3>Question ${qi+1} of 10</h3><p>${q}</p>`+o.map((a,i)=>`<p><button onclick="pick(${i})">${a}</button></p>`).join(''))}
+const esc=t=>t.replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function pick(i){if(i===QUIZ[qi][2])marks++;if(++qi<QUIZ.length){ask();return}
+const you=who.toLowerCase()==='anjum',score=isDev?10:you?marks:Math.min(marks,9);chime();
+if(you||isDev){panel(`<h2>Your result: ${score} / 10</h2><p>The kingdom is open to you.</p><button onclick="enterKingdom()">Enter the kingdom</button>`);return}
+panel(`<h2>${esc(who)} scored ${score} / 10</h2><p>${esc(who)} answered ${score} of 10 questions correctly.</p><p style="font-weight:700">Now take a screenshot of this screen and send it to Princess Anjum, so she knows how many marks ${esc(who)} got.</p><p id="qt" style="font-size:64px;margin:8px">30</p><p>We hope you are sending it right now. We hope you have sent the screenshot to Princess Anjum.</p><div id="qe"></div>`,1);
+const end=Date.now()+30000,tm=setInterval(()=>{const n=Math.max(0,Math.ceil((end-Date.now())/1000));$('qt').textContent=n;if(n>0)return;clearInterval(tm);$('qe').innerHTML='<p>Thank you! You may now enter the kingdom.</p><button onclick="enterKingdom()">Enter the kingdom</button>'},250)}
+function enterKingdom(){quizDone=true;$('pages').style.display='none';$('next').onclick()}
+const TUNES=[[523,659,784,880,784,659,587,698],[659,784,988,1175,988,784,880,784],[440,554,659,880,831,659,554,659],[220,262,330,392,330,262,294,247],[392,494,587,740,587,494,440,494],[587,740,880,1109,880,740,988,880],[784,784,880,784,1047,988,880,1047]];
+function ambience(){if(!ac)return;const p=inValley?['butterfly','fairy','torch','mirror','star','birthday cake'].indexOf(noun)+1:0;
+if(!air){const b=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;const src=ac.createBufferSource();src.buffer=b;src.loop=true;filter=ac.createBiquadFilter();air=ac.createGain();src.connect(filter).connect(air).connect(ac.destination);src.start()}
+filter.frequency.value=[600,800,500,250,450,900,350][p]*R(.6,1.4);air.gain.value=muted?0:[.012,.015,.012,.02,.05,.06,.012][p]*R(.5,1.2);
+if(p!==lastPlace){lastPlace=p;tune.splice(0,8,...TUNES[p])}
+if(Math.random()>.45)return;const chirp=()=>{const f=R(2200,3200);note(f,0,.12,.04);note(f*1.2,.15,.1,.04)},cricket=()=>[0,.09,.18].forEach(d=>note(4200,d,.05,.015));
+if(p<2)chirp();else if(p==2||p==5)note([1047,1319,1568,2093][Math.floor(R(0,4))],0,2,.035);else if(p==3){if(Math.random()<.3){note(330,0,.5,.07);note(294,.6,.8,.07)}else cricket()}else if(p==4){note(R(700,1100),0,.18,.06);note(R(1200,1500),.12,.12,.03)}else cricket()}
+setInterval(ambience,700);
+const mid='<div style="min-height:80vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;text-align:center">';
+function showLetter(){panel(mid+'<h2>A letter for you, Princess</h2><button aria-label="Open the letter" onclick="openLetter()" style="border:0;background:none;padding:0"><svg width="240" height="170" viewBox="0 0 240 170"><rect x="4" y="4" width="232" height="162" rx="12" fill="#ffd6e6" stroke="#d9a93f" stroke-width="4"/><path d="M6 10 120 100 234 10" fill="none" stroke="#d9a93f" stroke-width="4"/><circle cx="120" cy="98" r="22" fill="#c81e52"/></svg></button><p>Tap the envelope to open it.</p></div>')}
+function openLetter(){reason=0;chime();panel(mid+'<div style="max-width:28em;border:2px solid #d9a93f;border-radius:14px;padding:22px;background:#fffdf7;text-align:left;font:600 21px/1.6 Cormorant Garamond,serif"><p>Dear Princess Anjum,</p><p>Happy 19th birthday. You walked through every corner of this kingdom, and each one was made with you in mind.</p><p>I hope this year is gentle with you. I hope you laugh often, chase what you dream of, and never doubt how much light you carry.</p><p>Today is yours. Enjoy every moment of it.</p><p>Always,<br>The Developer</p></div><button onclick="showFairy()">One more surprise</button></div>')}
+function showFairy(){chime();panel('<style>@keyframes fly{0%{transform:translate(-70vw,-30vh) scale(.3)}60%{transform:translate(20px,-30px) scale(1.1)}100%{transform:none}}@keyframes bob{50%{transform:translateY(-12px)}}</style>'+mid+'<button aria-label="Tap the fairy" onclick="showReasons()" style="border:0;background:none;animation:fly 3s ease-out"><svg width="200" height="220" viewBox="0 0 200 220" style="animation:bob 2s 3s infinite"><g fill="#ffb7dc" opacity=".8"><ellipse cx="50" cy="100" rx="42" ry="55" transform="rotate(-25 50 100)"/><ellipse cx="150" cy="100" rx="42" ry="55" transform="rotate(25 150 100)"/></g><path d="M100 108 64 180h72z" fill="#ff86b8"/><circle cx="100" cy="76" r="44" fill="#f2b84b"/><circle cx="100" cy="28" r="17" fill="#f2b84b"/><circle cx="100" cy="85" r="35" fill="#ffd9c4"/><g fill="#3a1830"><circle cx="87" cy="83" r="7"/><circle cx="113" cy="83" r="7"/></g><g fill="#fff"><circle cx="89" cy="80" r="2.5"/><circle cx="115" cy="80" r="2.5"/></g><g fill="#ff86b8" opacity=".6"><circle cx="76" cy="97" r="6"/><circle cx="124" cy="97" r="6"/></g><path d="M90 100q10 10 20 0" fill="none" stroke="#3a1830" stroke-width="3"/></svg></button><p>Your fairy has something for you. Tap her.</p></div>')}
+const FIVE=['Your smile can turn an ordinary day into a beautiful one.','Your kindness stays in people’s hearts long after the moment has passed.','Your courage is quiet, yet it keeps you going when things are hard.','You make people feel safe to be exactly who they are.','In all the world there is only one you, and no kingdom could ever create another.'];
+let reason=0;
+function nextFairy(){reason++;showFairy()}
+function showReasons(){chime();panel(mid+`<h2>Why you are special</h2><p>Reason ${reason+1} of 5</p><p style="max-width:18em;font:600 28px/1.5 Cormorant Garamond,serif">${FIVE[reason]}</p>`+(reason<4?'<button onclick="nextFairy()">Call the next fairy</button>':'<button onclick="closeBook()">Back to the kingdom</button>')+'</div>');$('pages').scrollTop=0}
+let step=0,fly=0,playing=false,yaw=0,pitch=0;cam.position.set(9,6,44);
+const lines=[['A hidden kingdom wakes from a long, soft sleep.','Reveal it'],['Every petal here was planted for one princess, by The Developer.','Continue'],['A portal opens. Someone small is waiting inside.','Enter the portal']];
+$('next').onclick=()=>{if(!ac){const A=window.AudioContext||window.webkitAudioContext;if(A)ac=new A()}chime();
+if(step==6){$('veil').style.display='none';say('Now go to the Memory Book and read the letter section. It was written specially for you.');return}
+if(step<3){[$('line').textContent,$('next').textContent]=lines[step];$('veil').style.background='transparent';step++}
+else if(step==3){step=4;fly=.001;$('veil').style.display='none'}
+else if(!quizDone){startQuiz()}
+else{$('veil').style.display='none';document.body.classList.add('play');playing=true;yaw=pitch=0;
+const w=new THREE.Group();scene.add(w);welcome(w,0);say('I am your fairy guide. Four golden flowers are asleep. Follow the light beams and tap each flower to wake it.');if(done){const i=Math.min(done,6);say('Welcome back, Princess. Your progress is saved.');offer(PLACES[i],GO[i])}}};
+function arrive(){$('flash').style.opacity=1;setTimeout(()=>{cam.position.set(0,1.65,27);cam.rotation.set(0,0,0);$('flash').style.opacity=0;$('veil').style.display='flex';chime();
+$('line').textContent='Welcome, Princess Anjum. Your Kingdom Awaits!';$('next').textContent='Start the adventure';step=5},850)}
+// controls
+let mx=0,my=0,sid=null,look=null;const keys={},stick=$('stick'),el=gl.domElement;
+function joy(e){const r=stick.getBoundingClientRect();let x=(e.clientX-r.left-58)/42,y=(e.clientY-r.top-58)/42,l=Math.max(1,Math.hypot(x,y));mx=x/l;my=y/l;$('knob').style.transform=`translate(${mx*36}px,${my*36}px)`}
+stick.onpointerdown=e=>{sid=e.pointerId;stick.setPointerCapture(sid);joy(e)};stick.onpointermove=e=>{if(e.pointerId===sid)joy(e)};
+stick.onpointerup=stick.onpointercancel=()=>{sid=null;mx=my=0;$('knob').style.transform=''};
+el.onpointerdown=e=>{if(look)return;el.setPointerCapture(e.pointerId);look={id:e.pointerId,x:e.clientX,y:e.clientY,d:0}};
+el.onpointermove=e=>{if(!look||e.pointerId!==look.id||!playing)return;const dx=e.clientX-look.x,dy=e.clientY-look.y;yaw+=dx*.005;pitch=Math.max(-1,Math.min(1,pitch+dy*.004));look.d+=Math.abs(dx)+Math.abs(dy);look.x=e.clientX;look.y=e.clientY};
+el.onpointerup=e=>{if(!look||e.pointerId!==look.id)return;if(playing&&look.d<12)tap(e);look=null};el.onpointercancel=()=>look=null;
+onkeydown=e=>keys[e.key.toLowerCase()]=1;onkeyup=e=>keys[e.key.toLowerCase()]=0;
+const ray=new THREE.Raycaster();
+function tap(e){ray.setFromCamera(new THREE.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),cam);
+if(inValley){catchOne();return}
+for(const b of blooms){if(b.on||!ray.intersectObject(b.g,true).length)continue;
+if(cam.position.distanceTo(b.g.position)>7){say('A little closer, Princess. It cannot hear you from there.');return}
+b.on=true;idle=0;b.beam.visible=false;b.m.color.set(0xff86b8);b.m.emissive.set(0x5a1032);chime();
+const n=blooms.filter(q=>q.on).length;$('count').textContent=`Blooms ${n} / 4`;
+say(n<4?`Beautiful! ${4-n} still sleeping.`:'The whole garden is awake! It was waiting for you, Princess. Every flower here blooms because you arrived. – The Developer');if(n==4)offer('Butterfly Valley',enterValley);return}
+if(ray.intersectObject(fairy,true).length){chime();say('Look for the tall golden beams. Each one marks a sleeping flower.')}}
+function fit(){cam.aspect=innerWidth/innerHeight;cam.fov=Math.min(95,Math.max(68,2*Math.atan(Math.tan(35*Math.PI/180)/cam.aspect)*180/Math.PI));cam.updateProjectionMatrix();gl.setSize(innerWidth,innerHeight)}
+addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,250));fit();
+const clock=new THREE.Clock();let t=0,frames=0,since=0;
+gl.setAnimationLoop(()=>{const raw=clock.getDelta(),dt=Math.min(raw,.05);t+=dt;
+frames++;since+=raw;if(since>3){if(frames/since<30&&ratio>.8){ratio=Math.max(.8,ratio-.3);gl.setPixelRatio(ratio)}frames=since=0}
+if(step<4){cam.position.set(Math.sin(t*.12)*9,6,43);cam.lookAt(0,2,8)}
+else if(step==4&&fly){fly+=dt/3.5;const k=Math.min(1,fly);cam.position.lerp(V(0,2.4,31.5),k*.08);cam.lookAt(0,2.4,20);if(k>=1){fly=0;arrive()}}
+if(playing){idle+=Math.min(raw,1);if(idle>30){idle=0;guide()}
+cam.rotation.set(pitch,yaw,0);
+let f=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0)-my,s=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+mx;
+const l=Math.max(1,Math.hypot(f,s)),v=4.5*dt/l;let x=cam.position.x+(s*Math.cos(yaw)-f*Math.sin(yaw))*v,z=cam.position.z-(s*Math.sin(yaw)+f*Math.cos(yaw))*v;
+for(const[a,b,r]of solid){const d=Math.hypot(x-a,z-b),min=r+.3;if(d<min&&d>0){x=a+(x-a)/d*min;z=b+(z-b)/d*min}}
+const d=Math.hypot(x,z);if(d>29){x*=29/d;z*=29/d}
+if(Math.abs(f)+Math.abs(s)>.1&&t-stepAt>.45){stepAt=t;note(85,0,.09,.09)}
+cam.position.set(x,1.65+(Math.abs(f)+Math.abs(s)?Math.sin(t*9)*.035:0),z)}
+const spot=V(Math.min(.3,cam.aspect*.48),-.05,-1.8).applyQuaternion(cam.quaternion).add(cam.position);spot.y+=Math.sin(t*3)*.08;
+fairy.visible=step>=4;fairy.position.lerp(spot,Math.min(1,dt*3));fairy.lookAt(cam.position);
+wings.forEach((w,i)=>w.rotation.y=(i?-1:1)*Math.sin(t*22)*.8);
+for(const b of blooms){b.open+=((b.on?1:0)-b.open)*dt*2;b.petals.forEach(h=>h.rotation.x=.15+b.open*1.1);b.orb.position.y=1.45+b.open*(.35+Math.sin(t*2)*.08)}
+const w=waterG.attributes.position;for(let i=0;i<w.count;i++)w.setZ(i,Math.sin(t*2+w.getX(i)*3+w.getY(i)*2)*.035);w.needsUpdate=true;
+flies.forEach((f,i)=>{const a=t*1.3+i;if(f.on){const q=t+i*.8;f.g.position.lerp(V(cam.position.x+Math.cos(q)*2.5,2.3+Math.sin(a)*.3,cam.position.z+Math.sin(q)*2.5),dt*2)}else f.g.position.set(f.x+Math.sin(a*.6)*.7,1.6+Math.sin(a)*.25,f.z+Math.cos(a*.6)*.7);f.wg.forEach((w,j)=>w.rotation.z=(j?1:-1)*Math.sin(t*11+i)*.9)});
+greet(dt);for(let i=anims.length-1;i>=0;i--)if(anims[i](dt))anims.splice(i,1);fireworks(dt);swirl.rotation.z=t;crystal.rotation.y=t;dust.position.y=Math.sin(t*.6)*.3;
+gl.render(scene,cam)});
+// buttons written into the page with onclick need these on window
+Object.assign(window,{nextFairy,showLetter,openLetter,showFairy,showReasons,closeBook,visit,begin,devIn,pick,enterKingdom});
+</script><button class="hud" id="secretbtn" style="position:fixed;right:16px;bottom:calc(176px + env(safe-area-inset-bottom,0px))">Secret Room</button>
+<div id="room"></div>
+<style>
+#room{display:none;position:fixed;inset:0;z-index:6;overflow:auto;box-sizing:border-box;padding:calc(14px + env(safe-area-inset-top,0px)) 16px 24px;text-align:center;color:#fff6fa;background:radial-gradient(circle at 50% 20%,#5b2a75,#1a0b2e 75%)}
+#room h2{font:600 30px/1.2 'Cormorant Garamond',serif;margin:14px 0}#room button{margin:5px}
+#room input{font:700 22px Quicksand,sans-serif;width:9em;text-align:center;border:2px solid #d9a93f;border-radius:14px;padding:10px}
+#door{font-size:110px;margin:10px auto;width:170px;height:220px;line-height:220px;border:5px solid #d9a93f;border-radius:90px 90px 6px 6px;background:#7d3b72;transform-origin:left;transition:transform 1.4s}
+.shake{animation:shake .5s}@keyframes shake{25%{transform:translateX(-14px) rotate(-3deg)}75%{transform:translateX(14px) rotate(3deg)}}
+#board{position:relative;height:56vh;min-height:300px;max-width:460px;margin:auto}
+#room #board button{position:absolute;margin:0;padding:0;width:44px;height:44px;border-radius:50%;font-size:22px;touch-action:manipulation;box-shadow:0 0 14px #ff9fd0;transition:left .35s cubic-bezier(.3,1.6,.5,1),top .35s cubic-bezier(.3,1.6,.5,1)}
+.spark{position:fixed;z-index:7;pointer-events:none;font-size:22px;animation:burst 1.4s forwards}@keyframes burst{to{transform:translate(var(--x),var(--y)) rotate(200deg);opacity:0}}
+#room.lw{background:radial-gradient(circle at 50% 0,#5a0a2a,#14040c 72%);color:#ffe6ee}
+.lw h2{color:#ffd87a}.lw .lwb{background:linear-gradient(#ff3b6b,#a1123f);color:#fff;border-color:#ffd87a;font-size:18px;padding:14px 28px}
+.lwres{max-width:420px;margin:14px auto;padding:8px 16px;text-align:left;background:#2a0a18;border:1px solid #ffd87a66;border-radius:14px}.lwres h3{margin:6px 0;color:#ffd87a}
+.lwheel{position:relative;width:min(88vw,340px);margin:16px auto}.lwheel canvas{position:static;inset:auto;display:block;width:100%;height:auto;aspect-ratio:1;border-radius:50%;box-shadow:0 0 32px #ff3b6b}#cv.t{transition:transform 5s cubic-bezier(.12,.7,.1,1)}
+.ptr{position:absolute;left:calc(50% - 14px);top:-12px;z-index:2;border:14px solid transparent;border-top:28px solid #ffd87a;border-bottom:0}
+.lwmodal{position:fixed;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;padding:20px;background:#000000cc}.lwmodal .lwb{font-size:16px;padding:14px 16px;white-space:nowrap}.lwmodal>div{max-width:360px;padding:24px;background:#3a0c20;border:2px solid #ffd87a;border-radius:18px}
+.big{font-weight:700;font-size:18px;color:#ffd87a}.cd{font:700 64px 'Cormorant Garamond',serif;color:#ff6f9f}
+.hearts{position:fixed;inset:0;pointer-events:none;overflow:hidden}.hearts span{position:absolute;bottom:-30px;color:#ff3b6b;opacity:.45;animation:rise 8s linear infinite}
+.hearts span:nth-child(1){left:8%}.hearts span:nth-child(2){left:20%;animation-delay:2s}.hearts span:nth-child(3){left:33%;animation-delay:5s}.hearts span:nth-child(4){left:46%;animation-delay:1s}.hearts span:nth-child(5){left:60%;animation-delay:4s}.hearts span:nth-child(6){left:72%;animation-delay:6s}.hearts span:nth-child(7){left:85%;animation-delay:3s}.hearts span:nth-child(8){left:94%;animation-delay:7s}
+@keyframes rise{to{transform:translateY(-110vh) rotate(25deg);opacity:0}}
+
+#pages.magic{background:radial-gradient(2px 2px at 15% 25%,#fff,transparent),radial-gradient(2px 2px at 80% 15%,#ffd87a,transparent),radial-gradient(3px 3px at 60% 70%,#ffb7dc,transparent),radial-gradient(2px 2px at 30% 85%,#fff,transparent),radial-gradient(circle at 50% 0,#7a2a9a,#2a0f4a 55%,#13052a)!important;color:#fff6fa}
+#pages.magic h2{color:#ffd87a;text-shadow:0 0 14px #ff8fc8;font-size:30px}
+#pages.magic #qt{color:#ff9fd0;text-shadow:0 0 24px #ff3b9a,0 0 8px #fff;animation:pulse 1s infinite}
+#pages.magic button{background:linear-gradient(#ff5fa8,#8a1f6a);color:#fff;border-color:#ffd87a}
+@keyframes pulse{50%{transform:scale(1.12)}}
+</style>
+<script>
+(()=>{
+// Playful lock only: this page's source can be read and the check bypassed. Keep nothing sensitive here.
+const HASH='024d73d05161e8bb44d25c037fe5b9526a7e117e345df1fc209024bd9543f1ff';
+const room=document.getElementById('room'),q=s=>room.querySelector(s),pickOne=a=>a[Math.floor(Math.random()*a.length)];
+let ac;
+function ding(list){if(document.getElementById('sound').textContent==='Sound off')return;const A=window.AudioContext||window.webkitAudioContext;if(!A)return;ac=ac||new A();list.forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.11;o.frequency.value=f;g.gain.setValueAtTime(.09,t);g.gain.exponentialRampToValueAtTime(.001,t+.7);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.7)})}
+function sparkles(){for(let i=0;i<36;i++){const s=document.createElement('span');s.className='spark';s.textContent=pickOne(['✨','💖','⭐','🌸']);s.style.cssText=`left:50%;top:45%;--x:${(Math.random()-.5)*100}vw;--y:${(Math.random()-.5)*90}vh`;document.body.append(s);setTimeout(()=>s.remove(),1500)}}
+function show(html,back){room.classList.remove('lw');room.innerHTML=`<button data-back>${back?'Back to the room':'Leave'}</button>`+html;room.style.display='block';room.scrollTop=0;q('[data-back]').onclick=back?hub:()=>room.style.display='none'}
+function door(){show('<h2>Princess\'s Secret Room</h2><div id="door">🔒</div><p id="msg">Whisper the secret number.</p><input id="code" type="password" inputmode="numeric" autocomplete="off" aria-label="Password"><br><button id="unlock">Unlock the door</button>');q('#unlock').onclick=check;q('#code').onkeydown=e=>{if(e.key==='Enter')check()}}
+async function check(){const d=q('#door'),hex=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(q('#code').value.trim())))].map(x=>x.toString(16).padStart(2,'0')).join('');
+if(hex!==HASH){q('#msg').textContent='The door giggles: "That is not our secret!"';d.textContent='😜';d.classList.remove('shake');void d.offsetWidth;d.classList.add('shake');ding([300,220]);return}
+q('#unlock').disabled=true;q('#msg').textContent='The door knows you, Princess.';d.textContent='🔓';d.style.transform='perspective(500px) rotateY(-105deg)';ding([523,659,784,1047,1319]);sparkles();setTimeout(hub,1700)}
+function hub(){clearInterval(lwTick);show('<h2>Your secret world</h2><p><button id="a">The Magical Letter Challenge</button></p><p><button id="w">Spin the Love Wheel ❤️‍🔥</button></p>');q('#a').onclick=letters;q('#w').onclick=wheel}
+function letters(){show('<h2>Which letter do you love the most?</h2><div id="board"></div><p id="out" aria-live="polite">Choose carefully...</p>',true);const board=q('#board'),used=[];
+const place=(b,c)=>{b.dataset.c=c;b.style.left=`calc(${c%5} * (100% - 44px) / 4)`;b.style.top=`calc(${Math.floor(c/5)} * (100% - 44px) / 5)`};
+const free=()=>{const taken=[...board.children].map(b=>+b.dataset.c);return pickOne([...Array(30).keys()].filter(c=>!taken.includes(c)))};
+for(const L of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'){const b=document.createElement('button');b.textContent=L;const c=free();place(b,c);board.append(b);
+if(L==='W')b.onclick=()=>{ding([523,659,784,1047,1319,1568]);sparkles();board.innerHTML='<div style="font-size:120px;color:#ffd566;text-shadow:0 0 30px #ff86b8">W</div>';q('#out').textContent='You\'re absolutely right, Princess! ❤️';setTimeout(()=>{const p=q('#out');if(p)p.innerHTML+='<br><br>Looks like your heart already knows the answer!'},1500)};
+else b.onpointerdown=b.onclick=e=>{e.preventDefault();place(b,free());ding([900+Math.random()*600]);q('#out').textContent=pickOne(['Nope! Too slow.','That one is shy.','Hehe, try again!','Not that one, Princess!','Catch me if you can!'])}}}
+// ---- Spin the Love Wheel ----
+const NAME='Wahid',LWKEY='loveWheel1',ORD=['1st','2nd','3rd','4th','5th','6th'];
+const SHORT=['3 Kisses 💋','Voice Notes 🎙️','My Kiss 💋','Blush 🫣','Attracts ❤️','Together 🫶','Secret Wish 🤫','Flirt 😈','Scenario 🌹','Dance 💃','Desire ❤️‍🔥','Propose 💍'];
+const LC=[['3 Romantic Kisses 💋',`Send ${NAME} a romantic video with 3 kisses.`],['Flirty Voice Notes 🎙️','Send 2 flirty romantic voice notes, each exactly 1 minute long.'],['Describe My Kiss 💋',`Imagine ${NAME}'s kiss and describe how it would feel.`],['Make Me Blush 🫣',`Say or do something that makes ${NAME} blush.`],['What Attracts You? ❤️',`Tell ${NAME} one thing about him that attracts you the most.`],['If We Were Together… 🫶','If you were together right now, what would you do first?'],['Your Secret Wish 🤫',`Share one secret wish involving ${NAME}.`],['Flirt With Me 😈',`Flirt with ${NAME} in 3 lines. No limits to your creativity.`],['Romantic Scenario 🌹',`Describe your dream romantic scenario with ${NAME}.`],['Dance For Me 💃',`Make a cute or romantic dance video for ${NAME}.`],['One Secret Desire ❤️‍🔥',`Share one secret romantic desire involving ${NAME}.`],['Steal My Heart Again 💍',`Propose to ${NAME} in 3 different romantic styles, as if each time were your first proposal.`]];
+const lwGet=()=>{try{return JSON.parse(localStorage.getItem(LWKEY))}catch(e){return null}},lwSet=s=>{try{localStorage.setItem(LWKEY,JSON.stringify(s))}catch(e){}};
+const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const HEARTS='<div class="hearts">'+'<span>❤</span>'.repeat(8)+'</div>';
+let LW=null,lwTick=null,rot=0;
+function lwShow(h){room.classList.add('lw');room.innerHTML=h+HEARTS;room.style.display='block';room.scrollTop=0}
+function wheel(){LW=lwGet();if(!LW||LW.order?.length!==6)return lwIntro();LW.endAt?lwFinal():lwPlay()}
+function lwIntro(){lwShow(`<h2>Princess Anjum, Your Love Challenges Are Waiting! ❤️</h2><div class="lwres"><p>You must spin the Love Wheel exactly 6 times.</p><p>Complete every challenge that appears.</p><p>Each spin will reveal a different challenge.</p><p>Your results will be saved automatically.</p><p>After completing all 6 spins, you must take a screenshot of your final results and send it to ${NAME}.</p></div><button class="lwb" id="lwgo">Let’s Begin, Princess ❤️</button><p><button id="bk">Back to the room</button></p>`);
+q('#bk').onclick=hub;q("#lwgo").onclick=()=>{LW={order:[0,1,9,...shuf([2,3,4,5,6,7,8,10,11]).slice(0,3)],done:0,results:[],endAt:0};shuf(LW.order);lwSet(LW);lwPlay()}}
+function lwRes(){q('#res').innerHTML='<h3>Your Results</h3>'+(LW.results.map((r,i)=>`<p>${ORD[i]} Spin Result: ${r}</p>`).join('')||'<p>Your results will appear here.</p>')}
+function drawWheel(){const cv=q('#cv'),x=cv.getContext('2d'),R0=340;cv.style.transform=`rotate(${rot}deg)`;
+for(let i=0;i<12;i++){const a=(-90+i*30)*Math.PI/180;x.beginPath();x.moveTo(R0,R0);x.arc(R0,R0,R0-6,a-Math.PI/12,a+Math.PI/12);x.fillStyle=['#a1123f','#ff3b6b','#5a0a2a','#e0457b'][i%4];x.fill();x.strokeStyle='#ffd87a';x.lineWidth=3;x.stroke();
+x.save();x.translate(R0,R0);x.rotate(a);x.fillStyle='#fff';x.font='700 25px Quicksand,sans-serif';x.textAlign='right';x.textBaseline='middle';x.fillText(SHORT[i],R0-30,0);x.restore()}
+x.beginPath();x.arc(R0,R0,46,0,7);x.fillStyle='#ffd87a';x.fill();x.font='44px serif';x.textAlign='center';x.textBaseline='middle';x.fillText('❤️',R0,R0+3)}
+function lwPlay(){lwShow(`<h2>Spins Remaining: <span id="left">${6-LW.done}</span></h2><div class="lwheel"><i class="ptr"></i><canvas id="cv" width="680" height="680"></canvas></div><button class="lwb" id="spin">Spin ❤️‍🔥</button><div class="lwres" id="res"></div>`);drawWheel();lwRes();q('#spin').onclick=spin}
+function spin(){const b=q('#spin'),cv=q('#cv'),c=LW.order[LW.done],off=Math.random()*20-10,cur=rot%360,delta=(((-(c*30+off)-cur)%360)+360)%360;b.disabled=true;cv.classList.add('t');void cv.offsetWidth;rot+=1800+delta;cv.style.transform=`rotate(${rot}deg)`;ding([400,500,600,700]);
+let landed=false;const end=()=>{if(landed)return;landed=true;land(c)};cv.addEventListener('transitionend',end,{once:true});setTimeout(end,5600)}
+function land(c){ding([784,988,1175,1568]);const m=document.createElement('div');m.className='lwmodal';m.innerHTML=`<div><h2>${LC[c][0]}</h2><p>${LC[c][1]}</p><button class="lwb" id="acc">Challenge Accepted 😈</button></div>`;room.append(m);
+q('#acc').onclick=()=>{LW.results.push(LC[c][0]);LW.done++;if(LW.done===6)LW.endAt=Date.now()+60000;lwSet(LW);m.remove();if(LW.done===6)return lwFinal();q('#left').textContent=6-LW.done;lwRes();q('#spin').disabled=false}}
+function lwFinal(){lwShow(`<h2>Princess, You Have Completed All 6 Spins! ❤️‍🔥</h2><div class="lwres"><h3>Your Results</h3>${LW.results.map((r,i)=>`<p>${ORD[i]} Spin Result: ${r}</p>`).join('')}</div><p class="big">Now take a screenshot of all your results and send it to ${NAME}. Don’t forget! ❤️📸</p><p>I hope you have sent your screenshot to ${NAME}. 😉❤️</p><div id="cd" class="cd"></div><div id="end"></div>`);
+const tick=()=>{const s=Math.max(0,Math.ceil((LW.endAt-Date.now())/1000));q('#cd').textContent=s;if(s>0)return;clearInterval(lwTick);q('#end').innerHTML=`<p class="big">I hope you’ve sent your screenshot to ${NAME}. ❤️ Now you can go back, Princess!</p>`;const b=document.createElement('button');b.className='lwb';b.textContent='Back to Private Room';b.onclick=hub;q('#end').append(b)};
+clearInterval(lwTick);tick();if(Date.now()<LW.endAt)lwTick=setInterval(tick,250)}
+document.getElementById('secretbtn').onclick=door;
+})();
+</script>
+</body></html>
